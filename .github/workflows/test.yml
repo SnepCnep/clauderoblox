@@ -1,0 +1,14 @@
+name: test
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.8"
+      - run: python -m unittest discover tests
+      - run: python scripts/rbx_lint.py fixtures/good --min medium
+      - run: python scripts/rbx_mcp.py --cwd fixtures call rbx_lint paths=good min=medium
+      - run: python -c "import json; [json.load(open(f)) for f in ['.claude-plugin/plugin.json','.claude-plugin/marketplace.json','hooks/hooks.json']]"

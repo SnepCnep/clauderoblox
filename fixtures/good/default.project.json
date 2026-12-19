@@ -1,0 +1,9 @@
+{
+  // comment allowed since Rojo 7.6.1
+  "name": "demo",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": { "Shared": { "$path": "src/shared" }, },
+    "ServerScriptService": { "Server": { "$path": "src/server" } }
+  }
+}

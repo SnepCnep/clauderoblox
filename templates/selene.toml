@@ -1,0 +1,5 @@
+std = "roblox"
+
+[lints]
+# Raise or lower individual lints here, e.g.:
+# unused_variable = "warn"

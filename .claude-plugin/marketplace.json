@@ -1,0 +1,16 @@
+{
+  "name": "roblox-devkit",
+  "owner": {
+    "name": "Roblox Dev Kit contributors"
+  },
+  "plugins": [
+    {
+      "name": "roblox-devkit",
+      "source": "./",
+      "description": "Skills, agents, scripts and a lint hook for Roblox (Luau) development."
+    }
+  ],
+  "metadata": {
+    "description": "Roblox Dev Kit: a Claude plugin for Roblox (Luau) development."
+  }
+}

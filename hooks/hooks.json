@@ -1,0 +1,18 @@
+{
+  "description": "Lint Luau files right after Claude writes them; medium/high findings are shown to Claude to fix.",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/py.sh\" \"${CLAUDE_PLUGIN_ROOT}/scripts/rbx_lint.py\" --hook",
+            "timeout": 20,
+            "statusMessage": "Roblox Dev Kit: linting Luau"
+          }
+        ]
+      }
+    ]
+  }
+}
