@@ -95,13 +95,19 @@ class Lint(unittest.TestCase):
         self.assertGreater(buf.getvalue().count("| RBX-"), 40)
 
     def test_hook_exit_codes(self):
+        # Copies outside the repo: in a git checkout the hook only reports changed lines,
+        # and the committed fixtures have none.
+        d = tempfile.mkdtemp()
+        for sub, name in (("bad", "Hud.client.luau"), ("good", "Shop.server.luau")):
+            shutil.copy(os.path.join(FIX, sub, name), os.path.join(d, name))
         cmd = [sys.executable, os.path.join(ROOT, "scripts", "rbx_lint.py"), "--hook"]
-        bad = json.dumps({"tool_input": {"file_path": os.path.join(FIX, "bad", "Hud.client.luau")}})
-        good = json.dumps({"tool_input": {"file_path": os.path.join(FIX, "good", "Shop.server.luau")}})
+        bad = json.dumps({"tool_input": {"file_path": os.path.join(d, "Hud.client.luau")}})
+        good = json.dumps({"tool_input": {"file_path": os.path.join(d, "Shop.server.luau")}})
         other = json.dumps({"tool_input": {"file_path": "README.md"}})
         self.assertEqual(subprocess.run(cmd, input=bad, text=True, capture_output=True).returncode, 2)
         self.assertEqual(subprocess.run(cmd, input=good, text=True, capture_output=True).returncode, 0)
         self.assertEqual(subprocess.run(cmd, input=other, text=True, capture_output=True).returncode, 0)
+        shutil.rmtree(d)
 
 
 class Modernize(unittest.TestCase):
