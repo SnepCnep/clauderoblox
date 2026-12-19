@@ -2,13 +2,29 @@ name: test
 on: [push, pull_request]
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
-          python-version: "3.8"
+          python-version: "3.x"
       - run: python -m unittest discover tests
       - run: python scripts/rbx_lint.py fixtures/good --min medium
       - run: python scripts/rbx_mcp.py --cwd fixtures call rbx_lint paths=good min=medium
       - run: python -c "import json; [json.load(open(f)) for f in ['.claude-plugin/plugin.json','.claude-plugin/marketplace.json','hooks/hooks.json']]"
+      - name: Skills only name APIs that exist
+        if: runner.os == 'Linux'
+        run: python tools/check_skill_apis.py
+
+  # The scripts promise Python 3.8. Runner images drop old Pythons over time, a container does not.
+  oldest-python:
+    runs-on: ubuntu-latest
+    container: python:3.8-slim
+    steps:
+      - uses: actions/checkout@v7
+      - run: python -m unittest discover tests
+      - run: python scripts/rbx_lint.py fixtures/good --min medium
