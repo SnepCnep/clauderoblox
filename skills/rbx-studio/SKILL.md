@@ -7,6 +7,8 @@ description: Work directly in Roblox Studio through the built-in Studio MCP serv
 
 Studio has a built-in MCP server (the standalone `studio-rust-mcp-server` is no longer developed). Tools and setup change often; when something here does not match, the current page wins: `https://create.roblox.com/docs/studio/mcp`
 
+**Use it on request.** The Studio MCP is slow and costs many tokens (screenshots, video, long tool results). With Script Sync or Rojo, code is edited as files and Studio picks the changes up, so the MCP is not needed for code. Call it when the user asks for a playtest, a screenshot or a look into the place, or when a project has no local files and the user wants to stay Studio-only. Otherwise end with a short list of what the user should try in Studio.
+
 ## Connect (tell the user once)
 
 1. Update Studio. **Assistant > ... > Manage MCP Servers > Enable Studio as MCP server**. The same page has a **Quick connect** switch for Claude Code and other clients; a green indicator shows a connected client.
@@ -36,8 +38,7 @@ Tell the user what they are granting: a connected client can read and change **a
 
 ## Studio-only projects
 
-The plugin's Python scripts need files. Options, in order of effort:
-1. Stay in Studio: replace the scripts with `script_grep` searches (patterns are listed in `rbx-security` and `rbx-optimize`).
-2. Studio Script Sync on the script folders (right-click > Script Sync): files appear on disk, both directions stay in sync, and the scripts and git work.
-3. Rojo with `rojo syncback` for a full file-based project.
-See `rbx-tooling`.
+The plugin's Python scripts need files. Recommend, in this order:
+1. Studio Script Sync on the script folders (right-click > Script Sync > Sync with Directory...): files appear on disk, both directions stay in sync, and the scripts, the lint hook and git work. The lightest step.
+2. Rojo with `rojo syncback` for a fully file-based project (remotes, values and models in files too).
+3. Stay in Studio: replace the scripts with `script_grep` searches (patterns are listed in `rbx-security` and `rbx-optimize`).

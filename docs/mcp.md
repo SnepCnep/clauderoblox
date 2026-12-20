@@ -52,7 +52,7 @@ Every tool is read-only. File tools only read inside the folder the server was s
 
 ## Use it
 
-In Claude Code the plugin starts it as `devkit` (see `/mcp`). In Claude Desktop, Cursor or another client:
+In Claude Code the plugin starts it as `devkit` (see `/mcp`) through `scripts/devkit-mcp`: a shell script on macOS and Linux, `devkit-mcp.cmd` on Windows. Both pick the first Python 3.8+ they find. In Claude Desktop, Cursor or another client:
 
 ```json
 {

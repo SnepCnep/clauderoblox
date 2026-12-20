@@ -1,7 +1,7 @@
 {
   "name": "roblox-devkit",
-  "version": "0.9.2",
-  "description": "Roblox Dev Kit: 32 skills, 7 agents, 13 scripts, a lint hook and a token-efficient MCP server for Roblox (Luau) development - checks code against the real Roblox API dump, secure remotes, safe DataStores, Server Authority, performance, UI design, input, animation, audio, camera, VFX, lighting, game design, NPCs, localization, testing, live ops and remakes, plus makers for game GUIs, sound effects, emoji and icons, particle effects and detailed 3D models and scenes, with an anti-AI-slop standard. Works with Rojo, Studio Script Sync and Studio-only via the Studio MCP server.",
+  "version": "0.10.0",
+  "description": "Roblox Dev Kit: 32 skills, 7 agents, 13 scripts, a lint hook and a token-efficient MCP server for Roblox (Luau) development - checks code against the real Roblox API dump, secure remotes, safe DataStores, Server Authority, performance, UI design, input, animation, audio, camera, VFX, lighting, game design, NPCs, localization, testing, live ops and remakes, plus makers for game GUIs, sound effects, emoji and icons, particle effects and detailed 3D models and scenes, with an anti-AI-slop standard. Works with Rojo and Studio Script Sync (both fully supported) and Studio-only via the Studio MCP server.",
   "author": {
     "name": "Roblox Dev Kit contributors"
   },

@@ -18,7 +18,7 @@ The core truth: **exploiters fully control their own client.** They can fire any
 3. **Backdoor sweep** of free models / inserted assets / plugins (section below).
 4. **Confirm every finding in the code.** Scanner output is a lead. Write down the concrete exploit: which remote, which arguments, what the attacker gains.
 5. **Fix** (if asked) with the patterns in `references/patterns.md`. Prefer one shared validation module over copy-pasted checks.
-6. **Verify:** re-run the scanner, re-read the fixed handlers, and if the Studio MCP is connected, simulate the attack with `execute_luau` in Client context (fire the remote with bad arguments) during a playtest and check `get_console_output` and server state.
+6. **Verify:** re-run the scanner, re-read the fixed handlers, and if the user wants a live test and the Studio MCP is connected, simulate the attack with `execute_luau` in Client context (fire the remote with bad arguments) during a playtest and check `get_console_output` and server state.
 
 For a full-game audit, delegate to the `rbx-security-auditor` agent (read-only) and then fix in the main thread.
 

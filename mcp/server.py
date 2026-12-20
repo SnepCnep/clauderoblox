@@ -35,7 +35,7 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import rbx_lint  # noqa: E402  (light; the heavier modules are imported on first use)
 from _luau import iter_files, git_changed  # noqa: E402
 
-SERVER_INFO = {"name": "roblox-devkit", "version": "0.9.2"}
+SERVER_INFO = {"name": "roblox-devkit", "version": "0.10.0"}
 LEGACY = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 MODERN = ["2026-07-28"]
 K_VERSION = "io.modelcontextprotocol/protocolVersion"

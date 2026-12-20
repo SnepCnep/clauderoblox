@@ -206,6 +206,125 @@ class NewRules(unittest.TestCase):
         self.assertEqual(_luau.context_of("StarterGui/Hud.local.luau"), "client")
         self.assertEqual(_luau.context_of("ServerScriptService/Old.legacy.luau"), "server")
         self.assertEqual(_luau.context_of("tools/Thing.plugin.luau"), "plugin")
+        self.assertEqual(_luau.context_of("StarterPlayerScripts/Old.legacy.luau"), "server", "Legacy is never client-side")
+        self.assertEqual(_luau.script_kind("a/Main.client.luau"), "client")
+        self.assertEqual(_luau.script_kind("a/Util.luau"), "module")
+        self.assertEqual(_luau.container_of("D:/Workspace/game/ReplicatedStorage/Client/Main.client.luau"),
+                         "ReplicatedStorage", "innermost container folder wins")
+        self.assertIsNone(_luau.container_of("src/client/Main.client.luau"))
+
+
+class RemoteHelpers(unittest.TestCase):
+    """Remotes made and handled through helper functions (common with Script Sync, which ignores
+    RemoteEvents in synced folders), not through literal names."""
+
+    def test_helper_calls_name_the_remotes(self):
+        import rbx_remotes
+        d = tempfile.mkdtemp()
+        files = {
+            "ServerScriptService/Net.luau": (
+                'local Net = {}\n'
+                'function Net.register(name)\n'
+                '\tlocal r = Instance.new("RemoteEvent")\n'
+                '\tr.Name = name\n'
+                '\tr.Parent = game.ReplicatedStorage\n'
+                '\treturn r\n'
+                'end\n'
+                'function Net.on(name, fn)\n'
+                '\tgame.ReplicatedStorage[name].OnServerEvent:Connect(fn)\n'
+                'end\n'
+                'return Net\n'),
+            "ServerScriptService/Main.server.luau": (
+                'local Net = require(script.Parent.Net)\n'
+                'Net.register({"Buy", "Equip"})\n'
+                'Net.on("Buy", function(player, item)\n'
+                '\tgive(player, item)\n'
+                'end)\n'),
+        }
+        for rel, src in files.items():
+            p = os.path.join(d, *rel.split("/"))
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "w") as fh:
+                fh.write(src)
+        r = rbx_remotes.scan([d])
+        shutil.rmtree(d)
+        self.assertEqual(set(r), {"Buy", "Equip"}, "no fake remote named after the helper's variable")
+        self.assertEqual(r["Buy"]["kind"], "RemoteEvent")
+        self.assertEqual(len(r["Equip"]["created"]), 1)
+        self.assertEqual(r["Buy"]["validated"], [False], "the handler passed to Net.on checks nothing")
+
+
+class ScriptLocation(unittest.TestCase):
+    L = {"RBX-L001", "RBX-L002", "RBX-L003"}
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.d)
+
+    def lint(self, rel):
+        p = os.path.join(self.d, *rel.split("/"))
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w") as fh:
+            fh.write("local x = 1\nreturn x\n")
+        return {x["id"] for x in rbx_lint.lint_file(p)} & self.L
+
+    def test_wrong_places(self):
+        self.assertEqual(self.lint("StarterPlayerScripts/Ui/Main.client.luau"), {"RBX-L001"})
+        self.assertEqual(self.lint("StarterCharacterScripts/Fx.client.luau"), {"RBX-L001"})
+        self.assertEqual(self.lint("ReplicatedStorage/Game/Main.server.luau"), {"RBX-L002"})
+        self.assertEqual(self.lint("StarterGui/Shop/Buy.server.luau"), {"RBX-L002"})
+        self.assertEqual(self.lint("ReplicatedStorage/Game/Old.legacy.luau"), {"RBX-L003"})
+        self.assertEqual(self.lint("StarterPlayerScripts/Old.legacy.luau"), {"RBX-L003"})
+        self.assertEqual(self.lint("ReplicatedStorage/Ui/Hud.local.luau"), {"RBX-L003"})
+        self.assertEqual(self.lint("ServerStorage/Tools/Run.server.luau"), {"RBX-L003"})
+        self.assertEqual(self.lint("ServerScriptService/Ui/Hud.client.luau"), {"RBX-L003"})
+
+    def test_good_places(self):
+        for ok in ("ReplicatedStorage/Client/Main.client.luau", "ServerScriptService/Server/Main.server.luau",
+                   "ServerScriptService/Admin/init.legacy.luau", "StarterPlayerScripts/Hud/init.local.luau",
+                   "StarterCharacterScripts/Hit.legacy.luau", "ReplicatedStorage/Shared/Config.luau",
+                   "ServerStorage/Modules/Loot.luau", "src/client/Main.client.luau"):
+            self.assertEqual(self.lint(ok), set(), ok)
+
+    def project(self, text, name="default.project.json"):
+        with open(os.path.join(self.d, name), "w") as fh:
+            fh.write(text)
+
+    TREE = ('"tree": {"$className": "DataModel",'
+            ' "ReplicatedStorage": {"Shared": {"$path": "src/shared"}},'
+            ' "ServerScriptService": {"Server": {"$path": "src/server"}},'
+            ' "StarterPlayer": {"StarterPlayerScripts": {"Client": {"$path": {"optional": "src/client"}}}}}')
+
+    def test_rojo_default_scripts(self):
+        # emitLegacyScripts defaults to true: .client = LocalScript, .server = Legacy Script
+        self.project('{"name": "g", %s}' % self.TREE)
+        self.assertEqual(self.lint("src/client/Main.client.luau"), set(), "LocalScript in StarterPlayerScripts is fine")
+        self.assertEqual(self.lint("src/server/Main.server.luau"), set())
+        self.assertEqual(self.lint("src/shared/Hud.client.luau"), {"RBX-L003"}, "LocalScript never runs in ReplicatedStorage")
+        self.assertEqual(self.lint("src/shared/Run.server.luau"), {"RBX-L003"}, "Legacy Script never runs there")
+        self.assertEqual(self.lint("tools/Build.server.luau"), set(), "not mapped into the place")
+
+    def test_rojo_runcontext_scripts_jsonc(self):
+        self.project('{\n  // comment\n  "name": "g", /* block */\n  "emitLegacyScripts": false,\n  %s,\n}\n' % self.TREE,
+                     name="default.project.jsonc")
+        self.assertEqual(self.lint("src/client/Main.client.luau"), {"RBX-L001"}, "Client Script in StarterPlayerScripts")
+        self.assertEqual(self.lint("src/shared/Run.server.luau"), {"RBX-L002"})
+        self.assertEqual(self.lint("src/server/Main.server.luau"), set())
+
+    def test_rojo_sync_rules(self):
+        self.project('{"name": "g", "emitLegacyScripts": false, "syncRules": ['
+                     '{"pattern": "*.local.luau", "use": "legacyClientScript"}], %s}' % self.TREE)
+        self.assertEqual(self.lint("src/client/Hud.local.luau"), set())
+        self.assertEqual(self.lint("src/shared/Hud.local.luau"), {"RBX-L003"})
+
+    def test_placement_details(self):
+        self.project('{"name": "g", %s}' % self.TREE)
+        p = os.path.join(self.d, "src", "client", "Main.client.luau")
+        self.assertEqual(_luau.placement(p), ("local", "StarterPlayerScripts", "rojo"))
+        q = os.path.join(self.d, "src", "shared", "Util.luau")
+        self.assertEqual(_luau.placement(q), ("module", "ReplicatedStorage", "rojo"))
 
 
 class Graph(unittest.TestCase):
@@ -392,6 +511,24 @@ class Mcp(unittest.TestCase):
                 self.assertLess(len(t["description"]), 400, t["name"])
             self.assertLess(len(json.dumps(tools)), 6500, "tool list must stay small: it costs context in every session")
             self.assertTrue(tools[0]["_meta"]["anthropic/alwaysLoad"])
+
+    def test_plugin_launcher_starts_the_server(self):
+        # .mcp.json must not start the server through "bash": on Windows that can be the WSL launcher.
+        with open(os.path.join(ROOT, ".mcp.json"), encoding="utf-8") as f:
+            entry = json.load(f)["mcpServers"]["devkit"]
+        self.assertNotIn("args", entry)
+        launcher = entry["command"].replace("${CLAUDE_PLUGIN_ROOT}", ROOT)
+        if os.name == "nt":
+            with open(launcher + ".cmd", "rb") as f:
+                self.assertIn(b"\r\n", f.read(), "cmd files need CRLF line endings (.gitattributes)")
+            cmd = ["cmd.exe", "/d", "/c", os.path.normpath(launcher + ".cmd")]
+        else:
+            self.assertTrue(os.access(launcher, os.X_OK), "scripts/devkit-mcp must be executable (git add --chmod=+x)")
+            cmd = [launcher]
+        import rbx_mcp
+        with self.client(cmd=cmd) as c:
+            self.assertEqual(c.server_info["name"], "roblox-devkit")
+            self.assertIn("lint: 0 findings", rbx_mcp.text_of(c.call("rbx_check", {"paths": ["good"]})))
 
     def test_tools_work_and_stay_compact(self):
         import rbx_mcp

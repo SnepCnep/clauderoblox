@@ -36,7 +36,7 @@ import threading
 
 PROTOCOL = "2025-06-18"          # legacy handshake version this client asks for
 MODERN = "2026-07-28"            # stateless revision: per-request _meta, no handshake
-CLIENT_INFO = {"name": "rbx_mcp", "version": "0.9.2"}
+CLIENT_INFO = {"name": "rbx_mcp", "version": "0.10.0"}
 
 
 class McpError(Exception):

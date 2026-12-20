@@ -1,8 +1,7 @@
 {
   "mcpServers": {
     "devkit": {
-      "command": "bash",
-      "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/py.sh", "${CLAUDE_PLUGIN_ROOT}/mcp/server.py"]
+      "command": "${CLAUDE_PLUGIN_ROOT}/scripts/devkit-mcp"
     }
   }
 }

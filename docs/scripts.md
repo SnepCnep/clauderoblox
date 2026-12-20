@@ -6,7 +6,7 @@ Python 3.8+, standard library only. Run from your project root. Inside Claude th
 |---|---|---|
 | `rbx_api.py` | Checks APIs against the real Roblox API dump (cached, refreshed weekly): `verify`, `lookup`, `search`, and `check` to scan files for services, classes, Enum items and service methods that do not exist, and members without Simulation Access inside `BindToSimulation` | Before using an API you are not sure of; in reviews and deslop passes |
 | `rbx_mcp.py` | MCP client for scripts and CI: list tools, read a schema, call a tool on the Dev Kit server, on Roblox Studio's server (`--server studio`) or any other (`--cmd`) | Repeatable checks without an AI in the loop |
-| `rbx_lint.py` | 65 checks for security, performance, DataStores, deprecated APIs, Server Authority simulation code and AI slop. Masks strings and comments first. Project config in `.rbxlint.json`. | `--diff --min medium`, `--only S,DS`, `--summary`, `--json`, `--list-rules` |
+| `rbx_lint.py` | 68 checks for security, performance, DataStores, deprecated APIs, Server Authority simulation code, AI slop and where Script Sync scripts run. Masks strings and comments first. Project config in `.rbxlint.json`. | `--diff --min medium`, `--only S,DS`, `--summary`, `--json`, `--list-rules` |
 | `rbx_remotes.py` | Table of every remote: server handlers, signs of validation and rate limiting, client fire sites, risk | Start of every security review |
 | `rbx_graph.py` | Require graph: cycles, client or shared code requiring server modules, modules nobody requires, most-required modules. `--dot` for Graphviz | Before restructuring; in reviews when modules move |
 | `rbx_inventory.py` | Project type, Rojo tree, toolchain files, scripts per context, --!strict coverage, biggest files | First look at an unknown project |
@@ -20,7 +20,7 @@ Python 3.8+, standard library only. Run from your project root. Inside Claude th
 
 Exit codes: `rbx_lint.py` returns 1 when a `high` finding is reported and `rbx_graph.py` returns 1 on a cycle or a server module required from client/shared code (both useful in CI). Hook mode returns 2 to show findings to Claude.
 
-File names understood: Rojo (`X.server.luau`, `X.client.luau`, `init.*.luau`) and Studio Script Sync (`X.local.luau`, `X.legacy.luau`, `X.plugin.luau`).
+File names understood: Studio Script Sync (`X.server.luau`, `X.client.luau` = Script with RunContext Client, `X.local.luau` = LocalScript, `X.legacy.luau`, `X.plugin.luau`, `init.*.luau`) and Rojo (same names; `X.client.luau` is a LocalScript there unless the project sets `emitLegacyScripts: false`). Rojo projects are read from `*.project.json` / `*.project.jsonc` (comments allowed, `$path` mappings, `emitLegacyScripts`, `syncRules`) to know what each file becomes and which container it lands in; in Script Sync projects the container is read from a folder named after it.
 
 The same scanners are available as MCP tools through `mcp/server.py`: see [mcp.md](mcp.md).
 

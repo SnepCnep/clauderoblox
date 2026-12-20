@@ -20,6 +20,9 @@ import shutil
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _luau import container_of  # noqa: E402
+
 TOOLS = [
     ("git", ["git", "--version"], "version control; needed for --diff reviews and safe remakes"),
     ("rokit", ["rokit", "--version"], "toolchain manager (pins rojo/selene/stylua per project)"),
@@ -77,19 +80,22 @@ def main(argv=None):
     root = a.root
     tools = {name: version(cmd) for name, cmd, _ in TOOLS}
     has = lambda f: os.path.exists(os.path.join(root, f))  # noqa: E731
-    projects = sorted(glob.glob(os.path.join(root, "*.project.json")))
-    luau_files = 0
+    projects = sorted(glob.glob(os.path.join(root, "*.project.json")) + glob.glob(os.path.join(root, "*.project.jsonc")))
+    luau_files = placed = 0
     for d, dirs, fs in os.walk(root):
         dirs[:] = [x for x in dirs if not x.startswith(".") and x not in ("node_modules", "Packages", "_Index")]
-        luau_files += sum(1 for f in fs if f.endswith((".luau", ".lua")))
+        for f in fs:
+            if f.endswith((".luau", ".lua")):
+                luau_files += 1
+                placed += container_of(os.path.relpath(os.path.join(d, f), root)) is not None
         if luau_files > 5000:
             break
     if projects:
         workflow = "Rojo project"
     elif luau_files:
-        workflow = "Luau files without a Rojo project (Studio Script Sync folder, or loose files)"
+        workflow = "Studio Script Sync folders (Luau files, no Rojo project)"
     else:
-        workflow = "no Luau files here (Studio-only: work through the Studio MCP, or start Script Sync / rojo syncback)"
+        workflow = "no Luau files here (start Studio Script Sync on your script folders; Studio-only work goes through the Studio MCP)"
     pins = pinned(root)
     advice = []
     if not tools["git"]:
@@ -103,6 +109,11 @@ def main(argv=None):
         advice.append("No toolchain file: `rokit init` + `rokit add rojo-rbx/rojo` pins tool versions for everyone on the project.")
     if has("aftman.toml") and not has("rokit.toml"):
         advice.append("aftman.toml found: Aftman is archived; Rokit reads the same file and is the maintained successor.")
+    if luau_files and not projects and placed < luau_files:
+        advice.append("%d of %d Luau files are not under a folder named after their Studio container "
+                      "(ServerScriptService/..., ReplicatedStorage/..., StarterPlayerScripts/...). Name each Script Sync "
+                      "directory after its Studio path so lint can tell server from client and check where scripts run."
+                      % (luau_files - placed, luau_files))
     if luau_files and not has("selene.toml"):
         advice.append("No selene.toml: add one (std = \"roblox\") to catch bugs the type checker misses. Template in the plugin's templates/.")
     if luau_files and not (has("stylua.toml") or has(".stylua.toml")):
@@ -112,7 +123,7 @@ def main(argv=None):
     if (has("wally.toml") and not has("wally.lock")):
         advice.append("wally.toml without wally.lock: run `wally install` and commit the lockfile.")
     mcp = studio_mcp()
-    if platform.system() in ("Darwin", "Windows") and not mcp:
+    if not luau_files and platform.system() in ("Darwin", "Windows") and not mcp:
         advice.append("Roblox Studio's MCP launcher was not found: install/update Studio, then enable it under Assistant > Manage MCP Servers.")
     info = {"root": os.path.abspath(root), "os": platform.system(), "python": platform.python_version(),
             "workflow": workflow, "projects": [os.path.basename(p) for p in projects], "luau_files": luau_files,

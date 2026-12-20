@@ -12,7 +12,9 @@ Code that a senior Roblox engineer would merge without comments. Read `reference
 - If `CLAUDE.md` has a "Roblox project" section, follow it (framework, naming, folders). If not and the task is bigger than one file, suggest `rbx-init`.
 - Unknown project: run the overview instead of opening files one by one:
   `bash "${CLAUDE_PLUGIN_ROOT}/scripts/py.sh" "${CLAUDE_PLUGIN_ROOT}/scripts/rbx_inventory.py" .`
-- Studio-only (no local files): use the Studio MCP tools - `search_game_tree`, `script_search`, `script_read`, then `multi_edit` to write. See `rbx-studio`.
+- Rojo project (`*.project.json(c)`): the project file decides where a file lands. `X.client.luau` is a LocalScript, or a Client Script when the project sets `"emitLegacyScripts": false`; read the project file before naming new scripts. Remotes and other instances can be declared in the project file or a `.model.json`.
+- Script Sync project (local files, no project file): write the files; Studio picks them up. Name new files by what they must become in Studio (`X.luau` module, `X.server.luau`, `X.client.luau` = Client Script, `X.local.luau` = LocalScript) and put them in a folder where that kind runs once (`rbx-tooling`, section 3). RemoteEvents, UI and values do not sync: create them from code.
+- Studio-only (no local files): suggest Script Sync or Rojo. If the user stays in Studio, use the Studio MCP tools - `search_game_tree`, `script_search`, `script_read`, then `multi_edit` to write. See `rbx-studio`.
 - Before adding a module to a larger codebase, check who depends on what: `bash "${CLAUDE_PLUGIN_ROOT}/scripts/py.sh" "${CLAUDE_PLUGIN_ROOT}/scripts/rbx_graph.py" .` (cycles, server modules required from the client, unused modules).
 - Read the 1-3 files the change actually touches and copy their conventions (module pattern, naming, how remotes are fetched). Consistency beats your preference.
 
@@ -50,7 +52,7 @@ The plugin's own MCP server (`devkit`) offers the same checks as tools. When the
 1. The lint hook runs automatically on every file you write (including a check for APIs that do not exist, once the API dump is cached); fix medium/high findings or explain why they're false positives. For a whole folder: `bash "${CLAUDE_PLUGIN_ROOT}/scripts/py.sh" "${CLAUDE_PLUGIN_ROOT}/scripts/rbx_api.py" check .` For several files at once:
    `bash "${CLAUDE_PLUGIN_ROOT}/scripts/py.sh" "${CLAUDE_PLUGIN_ROOT}/scripts/rbx_lint.py" --diff --min medium`
 2. If the project has them, run `selene .` and `stylua --check .` (and `luau-lsp analyze` if configured). If you added or moved modules, re-run `rbx_graph.py` and make sure you introduced no require cycle.
-3. If the Studio MCP is connected: `start_stop_play`, exercise the feature (`character_navigation`, `user_keyboard_input`), read `get_console_output`, stop. No playtest available? Say so and list what to test manually.
+3. Playtest through the Studio MCP only when the user asked for it (it is slow and costs many tokens): `start_stop_play`, exercise the feature (`character_navigation`, `user_keyboard_input`), read `get_console_output`, stop. Otherwise say it was not playtested and list what to try in Studio, short and concrete.
 4. Re-read your diff against `references/anti-slop.md`. Remove anything on that list.
 5. For anything touching remotes, money or saving, run the `rbx-verifier` agent (fresh eyes) before reporting done.
 

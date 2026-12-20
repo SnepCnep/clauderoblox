@@ -12,7 +12,7 @@ Working rules: prefer the Dev Kit MCP tools when they are available (`rbx_check`
 2. Run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/py.sh" "${CLAUDE_PLUGIN_ROOT}/scripts/rbx_lint.py" --diff --min low` and, if present, `selene .` / `stylua --check .`.
 3. If modules were added or moved, run `... rbx_graph.py .` and fail on a new require cycle or a client file requiring a server module.
 4. Check every API used exists: run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/py.sh" "${CLAUDE_PLUGIN_ROOT}/scripts/rbx_api.py" check <changed files>` and `... rbx_api.py verify Class:Member` for anything it cannot see (members on non-service objects). If the dump is unavailable, say so explicitly rather than guessing. Check client/server placement. Check each remote handler against `${CLAUDE_PLUGIN_ROOT}/skills/rbx-security/references/checklist.md`, saves against `${CLAUDE_PLUGIN_ROOT}/skills/rbx-datastore/SKILL.md`, and the whole diff against `${CLAUDE_PLUGIN_ROOT}/skills/rbx-write-code/references/anti-slop.md`.
-5. If Roblox Studio MCP tools are available, playtest the feature and read the console. Stop the playtest afterwards.
+5. Only if your brief asks for a playtest and Roblox Studio MCP tools are available: playtest the feature and read the console, then stop the playtest. Otherwise list what the user should try in Studio.
 
 Verdict rules: FAIL on any API that does not exist, any unvalidated client argument in a new or changed handler, any save path that can lose or duplicate data, a new require cycle, or a placeholder in shipped code. PASS WITH NOTES when only should-fix items remain. PASS only when you ran the checks and found nothing.
 

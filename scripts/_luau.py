@@ -124,15 +124,210 @@ def context_of(path):
         return "server"
     if ".client." in name or ".local." in name or name.startswith("client."):
         return "client"
+    if ".legacy." in name:  # Legacy RunContext is always server-side; outside server containers it never runs
+        return "server"
     server_dir = any(x in low for x in ("/serverscriptservice/", "/serverstorage/", "/server/", "/serverpackages/"))
     client_dir = any(x in low for x in ("/starterplayer", "/startergui/", "/client/", "/replicatedfirst/", "/startercharacterscripts/"))
-    if ".legacy." in name:  # legacy RunContext: decided by the container
-        return "client" if client_dir else "server"
     if server_dir:
         return "server-module"
     if client_dir:
         return "client-module"
     return "module"
+
+
+_KIND_RX = re.compile(r"\.(server|client|local|legacy|plugin)\.luau?$", re.I)
+
+
+def script_kind(path):
+    """What Studio Script Sync makes of a file name: 'server', 'client' (Scripts with that
+    RunContext), 'local' (LocalScript), 'legacy', 'plugin' or 'module' (ModuleScript)."""
+    m = _KIND_RX.search(os.path.basename(path))
+    return m.group(1).lower() if m else "module"
+
+
+CONTAINERS = ("ServerScriptService", "ServerStorage", "ReplicatedStorage", "ReplicatedFirst",
+              "StarterPlayerScripts", "StarterCharacterScripts", "StarterGui", "StarterPack", "Workspace")
+_CONTAINER_BY_LOW = {c.lower(): c for c in CONTAINERS}
+
+
+def container_of(path):
+    """The Studio container a file sits in, read from a folder named after it
+    (ReplicatedStorage/Client/Main.client.luau -> ReplicatedStorage). The innermost
+    match wins, so a user folder called Workspace higher up does not count. None if unknown."""
+    for seg in reversed(path.replace("\\", "/").split("/")[:-1]):
+        if seg.lower() in _CONTAINER_BY_LOW:
+            return _CONTAINER_BY_LOW[seg.lower()]
+    return None
+
+
+def is_project_file(name):
+    """Rojo project files: *.project.json and *.project.jsonc (Rojo 7.8 accepts both)."""
+    return name.endswith((".project.json", ".project.jsonc"))
+
+
+def _strip_jsonc(text):
+    """JSON with comments and trailing commas (what Rojo accepts) -> plain JSON. String-aware."""
+    def scan(src, on_char):
+        out, i, n, in_str = [], 0, len(src), False
+        while i < n:
+            c = src[i]
+            if in_str:
+                out.append(c)
+                if c == "\\" and i + 1 < n:
+                    out.append(src[i + 1])
+                    i += 2
+                    continue
+                in_str = c != '"'
+                i += 1
+                continue
+            if c == '"':
+                in_str = True
+                out.append(c)
+                i += 1
+                continue
+            i = on_char(src, i, out)
+        return "".join(out)
+
+    def comments(src, i, out):
+        if src.startswith("//", i):
+            j = src.find("\n", i)
+            return len(src) if j < 0 else j
+        if src.startswith("/*", i):
+            j = src.find("*/", i + 2)
+            return len(src) if j < 0 else j + 2
+        out.append(src[i])
+        return i + 1
+
+    def commas(src, i, out):
+        if src[i] == "," and re.match(r"\s*[}\]]", src[i + 1:]):
+            return i + 1
+        out.append(src[i])
+        return i + 1
+    return scan(scan(text, comments), commas)
+
+
+def load_jsonc(path):
+    import json
+    with open(path, encoding="utf-8-sig") as fh:
+        return json.loads(_strip_jsonc(fh.read()))
+
+
+_PROJECT = {}
+
+
+def project_file_for(path):
+    """The Rojo project file that governs a file: the nearest folder upwards holding a
+    *.project.json(c), preferring default.project.json(c). None outside Rojo projects."""
+    d = os.path.dirname(os.path.abspath(path))
+    walked = []
+    while d not in _PROJECT:
+        walked.append(d)
+        try:
+            found = sorted(n for n in os.listdir(d) if is_project_file(n))
+        except OSError:
+            found = []
+        if found:
+            pick = next((n for n in found if n.startswith("default.project.")), found[0])
+            _PROJECT[d] = os.path.join(d, pick)
+            break
+        parent = os.path.dirname(d)
+        if parent == d:
+            _PROJECT[d] = None
+            break
+        d = parent
+    for w in walked:
+        _PROJECT[w] = _PROJECT[d]
+    return _PROJECT[d]
+
+
+def in_rojo_project(path):
+    return project_file_for(path) is not None
+
+
+_TREES = {}
+
+
+def rojo_project(project):
+    """Parsed facts of a Rojo project file: $path mappings (longest first) with the instance
+    path they map to, emitLegacyScripts (default true) and syncRules."""
+    try:  # the MCP server lives long: re-read the project file when it changes
+        stamp = os.path.getmtime(project)
+    except OSError:
+        stamp = None
+    if project in _TREES and _TREES[project]["stamp"] == stamp:
+        return _TREES[project]
+    try:
+        data = load_jsonc(project)
+    except (OSError, ValueError):
+        data = {}
+    base = os.path.dirname(os.path.abspath(project))
+    maps = []
+
+    def walk(node, inst):
+        if not isinstance(node, dict):
+            return
+        p = node.get("$path")
+        if isinstance(p, dict):  # {"optional": "path"}
+            p = p.get("optional")
+        if isinstance(p, str):
+            maps.append((os.path.normcase(os.path.normpath(os.path.join(base, p))), inst))
+        for k, v in node.items():
+            if not k.startswith("$"):
+                walk(v, inst + [k])
+    walk(data.get("tree") if isinstance(data, dict) else None, [])
+    info = {"base": base, "stamp": stamp, "maps": sorted(maps, key=lambda m: -len(m[0])),
+            "emit_legacy": not (isinstance(data, dict) and data.get("emitLegacyScripts") is False),
+            "rules": [r for r in (data.get("syncRules") or []) if isinstance(r, dict)] if isinstance(data, dict) else []}
+    _TREES[project] = info
+    return info
+
+
+# Rojo middleware names (syncRules "use") -> script kind; serverScript/clientScript depend on emitLegacyScripts.
+_MIDDLEWARE_KIND = {"moduleScript": "module", "pluginScript": "plugin", "legacyServerScript": "legacy",
+                    "legacyClientScript": "local", "runContextServerScript": "server",
+                    "runContextClientScript": "client", "json": "module", "toml": "module"}
+
+
+def placement(path):
+    """What a file becomes in Studio and where: (kind, container, workflow).
+
+    workflow 'rojo': from the project file. Rojo 7.8 (source checked 2026-12-20): X.server.luau is a
+    Script with RunContext Legacy, X.client.luau a LocalScript; with "emitLegacyScripts": false they
+    become Scripts with RunContext Server / Client. X.plugin.luau: RunContext Plugin. syncRules win.
+    workflow 'sync': Studio Script Sync, kind from the file name, container from a folder named after it.
+    kind: 'server' / 'client' (Script with that RunContext), 'legacy', 'local' (LocalScript), 'plugin',
+    'module', or None (not a script). container: None when unknown or not mapped into the place."""
+    from fnmatch import fnmatch
+    project = project_file_for(path)
+    if project is None:
+        return script_kind(path), container_of(path), "sync"
+    t = rojo_project(project)
+    name = os.path.basename(path)
+    rel = os.path.relpath(os.path.abspath(path), t["base"]).replace("\\", "/")
+    legacy = t["emit_legacy"]
+    by_use = dict(_MIDDLEWARE_KIND, serverScript="legacy" if legacy else "server",
+                  clientScript="local" if legacy else "client")
+    kind = "none"
+    for r in t["rules"]:
+        pat, ex = r.get("pattern"), r.get("exclude")
+        hit = lambda g: isinstance(g, str) and (fnmatch(name, g) or fnmatch(rel, g))  # noqa: E731
+        if hit(pat) and not hit(ex):
+            kind = by_use.get(r.get("use"))
+            break
+    if kind == "none":
+        m = re.search(r"\.(server|client|plugin)\.luau?$", name, re.I)
+        if m:
+            kind = by_use[{"server": "serverScript", "client": "clientScript", "plugin": "pluginScript"}[m.group(1).lower()]]
+        else:
+            kind = "module" if name.lower().endswith(LUAU_EXT) else None
+    full = os.path.normcase(os.path.normpath(os.path.abspath(path)))
+    container = None
+    for mp, inst in t["maps"]:
+        if full == mp or full.startswith(mp + os.sep):
+            # the services sit at the top of the tree: the outermost known container is the one
+            container = next((_CONTAINER_BY_LOW[s.lower()] for s in inst if s.lower() in _CONTAINER_BY_LOW), None)
+            break
+    return kind, container, "rojo"
 
 
 _TEST_RX = re.compile(r"(\.(spec|test|story|bench)\.luau?$)|(/(__tests__|tests?|specs?|mocks?|stories|benchmarks?|testez|jest)/)", re.I)

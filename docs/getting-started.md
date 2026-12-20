@@ -1,13 +1,13 @@
 # Getting started
 
 1. **Install** the plugin (see README) and restart Claude Code.
-2. **Open your project folder** (Rojo or a Script Sync folder) or, for Studio-only games, connect Studio first: [studio-mcp.md](studio-mcp.md).
+2. **Open your project folder**: your Rojo project or the folder with your Script Sync directories. No files yet? Say "set up Script Sync" or "set up Rojo" and `rbx-tooling` walks you through it. Studio-only games can also work through the Studio MCP: [studio-mcp.md](studio-mcp.md).
 3. Say **"set up this project"**. `rbx-init` scans the project and toolchain, writes a short "Roblox project" section in `CLAUDE.md`, and runs a quick health check.
 4. Work normally. Ask for features, fixes, reviews. The lint hook checks every Luau file Claude writes.
 
 ## Typical flows
 
-**New feature**: rbx-architecture (if it spans systems) -> rbx-write-code -> rbx-verifier agent -> playtest.
+**New feature**: rbx-architecture (if it spans systems) -> rbx-write-code -> rbx-verifier agent -> you try it in Studio (or ask Claude for a playtest through the Studio MCP).
 
 **Security pass**: rbx-security-auditor agent (read-only report) -> fix in the main session -> rbx-playtester tries the exploits again.
 
@@ -31,10 +31,10 @@
 
 - `.rbxlint.json` in your project turns rules off, changes severities and excludes folders (template in `templates/`).
 - `/output-style roblox-devkit:rbx-terse` gives short, evidence-first replies.
-- `templates/` has starter files: Rojo project, selene, StyLua, `.luaurc`, gitignore, CI.
+- `templates/` has starter files: selene, StyLua, `.luaurc`, gitignore, CI, and a Rojo project file.
 - `/roblox-devkit:full-audit` is a workflow that audits a whole game with one agent per system and a second pass that tries to disprove each finding (it uses many agents; try it on one folder first).
 - `studio-skills/` has three skills to paste into Studio Assistant so the core rules also apply inside Studio.
-- `evals/` holds eight test cases for `claude plugin eval .` if you change the plugin.
+- `evals/` holds nine test cases for `claude plugin eval .` if you change the plugin.
 
 ## Saving tokens
 
@@ -46,3 +46,5 @@
 ## Windows
 
 The hook and scripts run through `bash` (Git Bash, which Claude Code uses on Windows when it is installed) and find Python as `python3`, `python` or `py -3`. Without Git Bash the hook cannot start and Claude Code shows a "hook failed" notice; everything else keeps working.
+
+The MCP server does not need Git Bash: Claude Code starts `scripts/devkit-mcp.cmd`, which looks for `py -3`, `python` and `python3` in that order. If `/mcp` shows `devkit` as failed, run `py -3 --version` in a terminal: the server needs Python 3.8 or newer.

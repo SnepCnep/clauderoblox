@@ -1,8 +1,8 @@
 # Lint rules
 
-Generated with `python3 scripts/rbx_lint.py --list-rules` (65 rules). Findings are leads: Claude confirms each one in the code.
+Generated with `python3 scripts/rbx_lint.py --list-rules` (68 rules). Findings are leads: Claude confirms each one in the code.
 
-Groups: **S** security, **P** performance, **DS** DataStore, **D** deprecated APIs, **A** Server Authority simulation code, **Q** quality / AI slop.
+Groups: **S** security, **P** performance, **DS** DataStore, **D** deprecated APIs, **A** Server Authority simulation code, **Q** quality / AI slop, **L** where a script runs (what each file becomes and which container it lands in, read from the Rojo project file or the Script Sync folder names).
 
 | Rule | Severity | Problem | Fix |
 |---|---|---|---|
@@ -71,25 +71,6 @@ Groups: **S** security, **P** performance, **DS** DataStore, **D** deprecated AP
 | RBX-Q010 | low | Same service fetched more than once in one file | Fetch each service once at the top of the file. |
 | RBX-Q011 | info | Many `:: any` casts in a strict file (types switched off where they matter) | Type the value properly, or use `unknown` and refine with typeof() at the boundary. |
 | RBX-Q012 | low | Empty error branch: `if not ok then end` / pcall failure not handled | Log with the error value, retry, or return a failure the caller handles. |
-
-## Controlling the linter
-
-- One finding: `-- rbx-lint: ignore RBX-S001` on the line or the line above. A whole file: `-- rbx-lint: ignore-file`.
-- Project config `.rbxlint.json` in the project root (template in `templates/rbxlint.json`):
-  `{ "disable": ["RBX-Q007", "D"], "severity": { "RBX-DS002": "low" }, "exclude": ["Packages/**"] }`
-- Spec, story, benchmark and mock files (`*.spec.luau`, `*.story.luau`, `__tests__/`, `Mocks/` ...) skip the S, DS, P and A groups unless you pass `--include-tests`.
-- The hook reports medium and high findings on the lines Claude just changed (compared with git HEAD), so legacy code in the same file does not come back on every edit. New or untracked files are checked in full.
-
-## API checks (`rbx_api.py check`, and in the hook when the dump is cached)
-
-| Id | Problem |
-|---|---|
-| API001 | `game:GetService("X")`: no such service |
-| API002 | Unknown class in `Instance.new`, `IsA`, `FindFirstChildOfClass` ... |
-| API003 | `Instance.new` on a class that cannot be created (services and abstract classes) |
-| API004 | Method that does not exist on a service variable (`local X = game:GetService("X")`) |
-| API005 | Enum or EnumItem that does not exist |
-| API006 | Deprecated method on a service (not reported by the hook) |
-| API007 | Member without Simulation Access used inside a `BindToSimulation` function (Server Authority) |
-
-These come from the real Roblox API dump, so they are facts rather than leads. They only cover what can be proven from the text: a member on an arbitrary instance (`part:Foo()`) is not checked; use `rbx_api.py verify Class:Member` for those.
+| RBX-L001 | high | Client Script in a Starter container runs twice (the original and the copy) | Make it a LocalScript (Script Sync: X.local.luau; Rojo: drop "emitLegacyScripts": false or add a legacyClientScript syncRule), or move the one Client Script to ReplicatedStorage, as Roblox recommends. |
+| RBX-L002 | medium | Server Script in a container that replicates to clients (Roblox advises ServerScriptService) | Move it to ServerScriptService. Modules with server logic must not sit next to it here either: ModuleScripts in ReplicatedStorage or a Starter container are sent to every client. |
+| RBX-L003 | medium | Script never runs in this container | ServerStorage: scripts never run there, keep only ModuleScripts. A LocalScript runs in StarterPlayerScripts, StarterCharacterScripts, StarterGui, StarterPack or ReplicatedFirst; a Client Script in ReplicatedStorage; a Legacy Script (Rojo's default for X.server.luau) in ServerScriptService or Workspace. |

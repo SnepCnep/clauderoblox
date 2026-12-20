@@ -1,0 +1,6 @@
+#!/bin/sh
+# Starts the plugin's MCP server on macOS and Linux (.mcp.json runs this file).
+# Windows runs devkit-mcp.cmd next to it instead. The working directory is left
+# alone: the server reads the project from it.
+here=$(cd "$(dirname "$0")" && pwd)
+exec sh "$here/py.sh" "$here/../mcp/server.py" "$@"

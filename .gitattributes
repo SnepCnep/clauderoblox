@@ -3,3 +3,4 @@
 *.glb binary
 *.wav binary
 *.rbxm binary
+*.cmd text eol=crlf

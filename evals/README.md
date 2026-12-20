@@ -1,6 +1,6 @@
 # Evals
 
-Eight cases for `claude plugin eval` (Claude Code v2.1.269 or later). Run from the plugin root:
+Nine cases for `claude plugin eval` (Claude Code v2.1.269 or later). Run from the plugin root:
 
 ```
 claude plugin eval .                 # all cases, 3 runs each, with a no-plugin baseline

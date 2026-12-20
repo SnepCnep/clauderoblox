@@ -18,7 +18,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _luau import iter_files, read, context_of  # noqa: E402
+from _luau import iter_files, read, context_of, load_jsonc  # noqa: E402
 
 TOOLING = {
     "rokit.toml": "Rokit (toolchain manager)",
@@ -39,10 +39,7 @@ TOOLING = {
 
 def rojo_tree(path):
     try:
-        txt = read(path)
-        txt = re.sub(r"//[^\n]*", "", txt)
-        txt = re.sub(r",(\s*[}\]])", r"\1", txt)
-        data = json.loads(txt)
+        data = load_jsonc(path)  # Rojo accepts comments and trailing commas
     except Exception as e:
         return ["(could not parse %s: %s)" % (path, e)]
     out = []
@@ -52,11 +49,15 @@ def rojo_tree(path):
             if k.startswith("$") or not isinstance(v, dict):
                 continue
             p = v.get("$path")
+            if isinstance(p, dict):
+                p = "%s (optional)" % p.get("optional")
             cls = v.get("$className", "")
             if p or cls:
                 out.append("%s%s%s" % (prefix + k, " <- " + p if p else "", " (" + cls + ")" if cls and not p else ""))
             walk(v, prefix + k + ".")
     walk(data.get("tree", {}), "")
+    if data.get("emitLegacyScripts") is False:
+        out.append("emitLegacyScripts: false -> X.server.luau / X.client.luau are Scripts with RunContext Server / Client")
     return out
 
 
@@ -66,7 +67,7 @@ def main(argv=None):
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
     root = a.root
-    projects = sorted(glob.glob(os.path.join(root, "*.project.json")))
+    projects = sorted(glob.glob(os.path.join(root, "*.project.json")) + glob.glob(os.path.join(root, "*.project.jsonc")))
     tools = {f: d for f, d in TOOLING.items() if os.path.exists(os.path.join(root, f))}
     places = sorted(glob.glob(os.path.join(root, "*.rbxl")) + glob.glob(os.path.join(root, "*.rbxlx")))
     files = list(iter_files([root]))
@@ -83,7 +84,7 @@ def main(argv=None):
         remote_handlers += len(re.findall(r"OnServerEvent|OnServerInvoke", src))
     sizes.sort(reverse=True)
     kind = "Rojo project" if projects else ("Studio place files in folder" if places else
-                                              ("Luau files without a Rojo project (Studio Script Sync folder or loose files)" if files else "empty / Studio-only (use the Studio MCP)"))
+                                              ("Studio Script Sync folders (Luau files, no Rojo project)" if files else "empty (start Studio Script Sync; Studio-only work goes through the Studio MCP)"))
     info = {"root": os.path.abspath(root), "kind": kind, "projects": projects, "tooling": tools,
             "places": places, "scripts": len(files), "by_context": ctx_count,
             "strict_pct": round(100.0 * strict / len(files)) if files else 0,

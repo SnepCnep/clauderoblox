@@ -33,7 +33,8 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _luau import mask, mask_both, context_of, iter_files, read, git_changed, block_after, changed_lines, is_test_file, server_handlers  # noqa: E402
+from _luau import (mask, mask_both, context_of, iter_files, read, git_changed, block_after, changed_lines,  # noqa: E402
+                   is_test_file, server_handlers, placement)
 
 SEV_ORDER = {"info": 0, "low": 1, "medium": 2, "high": 3}
 RULES = []
@@ -633,6 +634,62 @@ def q012(f):
         elif re.search(r"^\s*if\s+not\s+(ok|success|succ)\s+then\s*$", ln) and i < len(f.lines) \
                 and re.match(r"^\s*end\b", f.lines[i]):
             yield i, None
+
+
+# ---------------------------------------------------------------- location (L): where a script runs
+# The container decides whether a script runs once, twice or never, and the same file name means different
+# things per workflow: X.client.luau is a Client Script in Studio Script Sync, a LocalScript in Rojo (unless
+# "emitLegacyScripts": false). _luau.placement() reads Rojo projects from the project file and Script Sync
+# folders from their names. Sources: create.roblox.com/docs/scripting/locations and /scripting/sync, Rojo
+# 7.8.1 source (all checked 2026-12-20).
+REPLICATED = ("ReplicatedStorage", "ReplicatedFirst", "StarterPlayerScripts", "StarterCharacterScripts",
+              "StarterGui", "StarterPack")
+_WHAT = {"server": "Server Script", "client": "Client Script", "legacy": "Legacy Script", "local": "LocalScript"}
+
+
+def _placed(f):
+    """(script kind, container, workflow); kind is None when the container is unknown."""
+    kind, where, flow = placement(f.path)
+    return (kind, where, flow) if where else (None, None, flow)
+
+
+def _how(kind, flow):
+    name = {"rojo": "Rojo", "sync": "Script Sync"}[flow]
+    return "%s, %s" % (_WHAT.get(kind, kind), name)
+
+
+@rule("RBX-L001", "high", "Client Script in a Starter container runs twice (the original and the copy)",
+      "Make it a LocalScript (Script Sync: X.local.luau; Rojo: drop \"emitLegacyScripts\": false or add a "
+      "legacyClientScript syncRule), or move the one Client Script to ReplicatedStorage, as Roblox recommends.")
+def l001(f):
+    kind, where, flow = _placed(f)
+    if kind == "client" and where in ("StarterPlayerScripts", "StarterCharacterScripts"):
+        yield 1, "%s in %s" % (_how(kind, flow), where)
+
+
+@rule("RBX-L002", "medium", "Server Script in a container that replicates to clients (Roblox advises ServerScriptService)",
+      "Move it to ServerScriptService. Modules with server logic must not sit next to it here either: "
+      "ModuleScripts in ReplicatedStorage or a Starter container are sent to every client.")
+def l002(f):
+    kind, where, flow = _placed(f)
+    if kind == "server" and where in REPLICATED:
+        yield 1, "%s in %s" % (_how(kind, flow), where)
+
+
+@rule("RBX-L003", "medium", "Script never runs in this container",
+      "ServerStorage: scripts never run there, keep only ModuleScripts. A LocalScript runs in StarterPlayerScripts, "
+      "StarterCharacterScripts, StarterGui, StarterPack or ReplicatedFirst; a Client Script in ReplicatedStorage; "
+      "a Legacy Script (Rojo's default for X.server.luau) in ServerScriptService or Workspace.")
+def l003(f):
+    kind, where, flow = _placed(f)
+    if kind in (None, "module", "plugin"):
+        return
+    never = (where == "ServerStorage"
+             or (kind == "local" and where in ("ReplicatedStorage", "ServerScriptService"))
+             or (kind == "client" and where == "ServerScriptService")
+             or (kind == "legacy" and where in ("ReplicatedStorage", "ReplicatedFirst", "StarterPlayerScripts")))
+    if never:
+        yield 1, "%s in %s" % (_how(kind, flow), where)
 
 
 # ---------------------------------------------------------------- engine

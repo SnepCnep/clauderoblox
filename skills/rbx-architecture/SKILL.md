@@ -7,15 +7,48 @@ description: Plan the structure of a Roblox game or a large feature - folders, s
 
 Plan only as much structure as the game needs. A small obby doesn't need a framework; a simulator with trading does need clear ownership of data.
 
-## Default layout (Rojo; mirror it in Studio-only projects)
+## Default layout
+
+Roblox's own advice (`https://create.roblox.com/docs/scripting/locations`): one Server Script in ServerScriptService, one Client Script in ReplicatedStorage, everything else in ModuleScripts. Use the variant for the project's workflow (`rbx-tooling` sets either up):
+
+**Studio Script Sync**: one sync directory per Studio folder, named after its Studio path.
 
 ```
-src/
-  server/        -> ServerScriptService.Server   (one bootstrap Script + service modules)
-  client/        -> StarterPlayer.StarterPlayerScripts.Client (one bootstrap LocalScript + controller modules)
-  shared/        -> ReplicatedStorage.Shared     (types, config, pure helpers, Guard, Theme)
-  serverStorage/ -> ServerStorage                (server-only assets, loot tables, secrets-free config)
+ServerScriptService/Server/
+  Main.server.luau        Script, RunContext Server: requires and starts the services
+  Services/ShopService.luau ...
+ReplicatedStorage/Client/
+  Main.client.luau        Script, RunContext Client: runs once per player, starts the controllers
+  Controllers/ShopController.luau ...
+ReplicatedStorage/Shared/ types, config, pure helpers, Guard, Theme, Remotes.luau
+ServerStorage/Modules/    server-only modules (scripts never run here)
 ```
+
+- Remotes do not sync, so `Shared/Remotes.luau` lists the remote names; the server creates them at start-up in a `ReplicatedStorage.Remotes` folder of its own (not inside a synced folder) and the client waits for them.
+- ScreenGuis do not sync: build UI in code (`rbx-make-gui`) or keep it in StarterGui outside the synced folders.
+- A `.client.luau` in StarterPlayerScripts runs twice; use `.local.luau` (LocalScript) if a Starter container is really needed.
+
+**Rojo**: the same files under `src/`, placed by the project file. With `"emitLegacyScripts": false`, `.server`/`.client` files become Server and Client Scripts, so the advice maps one to one:
+
+```json
+{
+  "name": "my-game",
+  "emitLegacyScripts": false,
+  "tree": {
+    "$className": "DataModel",
+    "ServerScriptService": { "Server": { "$path": "src/server" } },
+    "ReplicatedStorage": {
+      "Client": { "$path": "src/client" },
+      "Shared": { "$path": "src/shared" },
+      "Remotes": { "$className": "Folder", "BuyItem": { "$className": "RemoteEvent" } }
+    },
+    "ServerStorage": { "Modules": { "$path": "src/serverStorage" } }
+  }
+}
+```
+
+- Remotes can live in the project file, as above, or in `.model.json` files: no start-up code needed.
+- Projects on the default `emitLegacyScripts` (the plugin's template) keep client code as LocalScripts in StarterPlayerScripts; that is fine too. Do not switch an existing project's setting without asking: every `.client.luau` changes kind.
 
 - **One entry point per side** that requires and starts modules in a known order. Avoid dozens of independent Scripts racing each other.
 - **Services (server)** own state and rules: `DataService`, `ShopService`, `CombatService`, `RoundService`. **Controllers (client)** own input, UI and effects. A system = one service + one controller + its remotes + its shared types.
@@ -23,6 +56,8 @@ src/
 - **Communication**: services call each other directly (require) or through a few signals; client <-> server only through declared remotes (see `rbx-networking`).
 - **Config as data**: items, levels, prices in shared/server config modules, frozen tables.
 - Use an existing framework only if the project already has one or the user asks.
+
+`rbx_lint.py` checks, for Script Sync and Rojo alike, that each script sits in a container where it runs once (rules RBX-L001 to L003).
 
 ## Restructuring an existing codebase
 

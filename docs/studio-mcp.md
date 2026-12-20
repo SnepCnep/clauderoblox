@@ -1,5 +1,7 @@
 # Connect Roblox Studio
 
+Optional. With Script Sync you do not need it for code: Claude edits the files and Studio picks them up. The plugin uses the Studio MCP only when you ask for a playtest, a screenshot or a look into the place, because it is slow and costs many tokens.
+
 Roblox Studio has a built-in MCP server. (The older standalone `Roblox/studio-rust-mcp-server` is no longer developed.) Official guide: https://create.roblox.com/docs/studio/mcp
 
 1. Update Roblox Studio.
